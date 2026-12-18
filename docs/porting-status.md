@@ -69,6 +69,18 @@ Ported with equivalent semantics:
   the most obscure replay edge cases around `DeltaChannel` and transcript forks do
   not apply given the simplified channel storage.
 
+## SDK port notes
+
+- The Ruby SDK is a synchronous REST client (`net/http`) with an SSE streaming
+  decoder; every resource method also accepts `headers:`/`params:` overrides.
+- Endpoints and payload shapes were verified against `libs/sdk-py/langgraph_sdk/_async/`
+  (e.g. `threads.get_state` checkpoint variants, `assistants.get_subgraphs` namespace
+  path, `threads.copy`, `runs.join`, `crons.create` payload, store item endpoints).
+- Not ported from the Python SDK: the async client, WebSocket / `threads.stream` (v3),
+  in-process/ASGI transport, SSE reconnection via `Location`/`Last-Event-ID`,
+  `runs.create_batch` / `runs.cancel_many`, typed error subclasses, and the
+  `auth` / `encryption` helper packages.
+
 ## Tests
 
 The Minitest suite (under `test/`) ports behaviours exercised by upstream tests:
