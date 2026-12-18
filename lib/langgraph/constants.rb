@@ -104,14 +104,38 @@ module LangGraph
     Digest::SHA256.hexdigest(str.to_s.b)[0, 32]
   end
 
-  # Simple logger used for warnings from the runtime.
-  def self.logger
-    @logger ||= begin
-      require "logger"
-      logger = Logger.new($stderr)
-      logger.level = Logger::WARN
-      logger
+  # Minimal logger used for warnings from the runtime (stdlib-free, so the
+  # gem has no runtime dependencies).
+  class SimpleLogger
+    LEVELS = { debug: 0, info: 1, warn: 2, error: 3 }.freeze
+
+    attr_reader :io
+
+    def initialize(level = :warn, io = $stderr)
+      @level = LEVELS.key?(level) ? LEVELS[level] : level.to_i
+      @io = io
     end
+
+    def level
+      @level
+    end
+
+    def level=(value)
+      @level = LEVELS.key?(value) ? LEVELS[value] : value.to_i
+    end
+
+    %i[debug info warn error].each do |lvl|
+      define_method(lvl) do |message = nil, &blk|
+        message = blk.call if message.nil? && blk
+        return if LEVELS[lvl] < @level
+
+        @io.puts("[#{lvl.to_s.upcase}] #{message}")
+      end
+    end
+  end
+
+  def self.logger
+    @logger ||= SimpleLogger.new(:warn)
   end
 
   def self.logger=(logger)

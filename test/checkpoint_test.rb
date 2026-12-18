@@ -212,6 +212,27 @@ module CheckpointerContract
     refute_equal after_a.config[:configurable][:checkpoint_id], fork_config_id
   end
 
+  def test_update_state_on_historical_checkpoint_forks
+    saver = new_saver
+    state = build_state(x: 0, log: { reducer: :+, default: -> { [] } })
+    builder = LangGraph::StateGraph.new(state)
+    builder.add_node(:a) { |s| { x: s[:x] + 1, log: ["a"] } }
+    builder.add_node(:b) { |s| { x: s[:x] * 10, log: ["b"] } }
+    builder.add_edge(LangGraph::START, :a)
+    builder.add_edge(:a, :b)
+    builder.add_edge(:b, LangGraph::END)
+    graph = builder.compile(checkpointer: saver)
+    cfg = thread_config("state-fork")
+    graph.invoke({ x: 1, log: [] }, cfg) # x=20
+    after_a = graph.get_state_history(cfg)[1]
+    old_id = after_a.config[:configurable][:checkpoint_id]
+    graph.update_state({ configurable: { thread_id: "state-fork", checkpoint_id: old_id } }, { x: 50 }, as_node: :a)
+    snapshot = graph.get_state(cfg)
+    assert_equal({ x: 50, log: ["a"] }, snapshot.values)
+    assert_equal [:b], snapshot.next
+    assert_equal({ x: 500, log: %w[a b] }, graph.invoke(nil, cfg))
+  end
+
   def test_durability_exit
     saver = new_saver
     state = build_state(x: 0)
@@ -246,5 +267,30 @@ class SqliteSaverTest < Minitest::Test
 
   def new_saver
     LangGraph::Checkpoint::SqliteSaver.new(":memory:")
+  end
+end
+
+
+class PostgresSaverTest < Minitest::Test
+  include CheckpointerContract
+
+  def new_saver
+    require "securerandom"
+    @schema = "lg_test_#{Process.pid}_#{SecureRandom.hex(4)}"
+    LangGraph::Checkpoint::PostgresSaver.new(schema: @schema)
+  rescue LoadError, StandardError => e
+    skip "Postgres not available: #{e.message}"
+  end
+
+  def teardown
+    return unless @schema
+
+    require "pg"
+    conn = PG.connect(ENV["DATABASE_URL"] || "postgresql://localhost/postgres")
+    conn.exec("SET client_min_messages TO WARNING")
+    conn.exec("DROP SCHEMA IF EXISTS #{@schema} CASCADE")
+    conn.close
+  rescue StandardError
+    nil
   end
 end

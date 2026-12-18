@@ -1,10 +1,61 @@
 # frozen_string_literal: true
 
+require "set"
+
 module LangGraph
   class Pregel
     DEFAULT_BOUND = lambda do |input, **_kw|
       input
     end
+  end
+
+  # Find a compiled graph referenced by a node callable (directly, or captured
+  # in a closure / instance variable). Subgraphs that disabled checkpointing
+  # (checkpointer: false) are not considered.
+  # @api private
+  def self.find_subgraph_pregel(candidate)
+    candidates = [candidate]
+    seen = Set.new
+    until candidates.empty?
+      c = candidates.shift
+      next if c.nil?
+
+      oid = c.object_id
+      next if seen.include?(oid)
+
+      seen.add(oid)
+      if c.is_a?(LangGraph::Pregel)
+        return nil if c.checkpointer == false
+
+        return c
+      elsif c.is_a?(Proc)
+        begin
+          b = c.binding
+          b.local_variables.each do |v|
+            val = begin
+              b.local_variable_get(v)
+            rescue NameError, ArgumentError
+              nil
+            end
+            candidates << val unless val.nil? || val.equal?(c)
+          end
+        rescue StandardError
+          nil
+        end
+      elsif c.is_a?(Method)
+        recv = c.receiver
+        unless recv.is_a?(Module)
+          recv.instance_variables.each { |iv| candidates << recv.instance_variable_get(iv) }
+        end
+      elsif !c.is_a?(Module)
+        begin
+          c.instance_variables.each { |iv| candidates << c.instance_variable_get(iv) }
+        rescue StandardError
+          nil
+        end
+      end
+    end
+    nil
   end
 
   # A node in a Pregel graph: a container for the channels it reads, the
@@ -33,8 +84,9 @@ module LangGraph
       @error_handler_node = error_handler_node
       if !subgraphs.nil?
         @subgraphs = subgraphs
-      elsif !@bound.equal?(Pregel::DEFAULT_BOUND) && @bound.is_a?(LangGraph::Pregel)
-        @subgraphs = [@bound]
+      elsif !@bound.equal?(Pregel::DEFAULT_BOUND)
+        found = LangGraph.find_subgraph_pregel(@bound)
+        @subgraphs = found ? [found] : []
       else
         @subgraphs = []
       end

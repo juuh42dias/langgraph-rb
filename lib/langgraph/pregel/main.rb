@@ -143,6 +143,7 @@ module LangGraph
         trigger_to_nodes: @trigger_to_nodes, node_error_handler_map: @node_error_handler_map,
         name: @name
       }.merge(update)
+      attrs[:builder] = @builder if respond_to?(:builder) && @builder
       self.class.new(**attrs)
     end
 
@@ -319,7 +320,10 @@ module LangGraph
     end
 
     def base_config(user_config)
-      merged = ConfigUtil.merge_configs(@config, user_config)
+      # Inherit the currently executing runnable context (e.g. a subgraph
+      # invoked from inside a node without passing a config explicitly).
+      inherited = LangGraph::Context.current_config
+      merged = ConfigUtil.merge_configs(inherited, @config, user_config)
       merged = merged.dup
       merged[Constants::CONF] = (merged[Constants::CONF] || {}).dup
       merged[:recursion_limit] ||= ConfigUtil.default_recursion_limit

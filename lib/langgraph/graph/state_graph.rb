@@ -58,7 +58,7 @@ module LangGraph
         raise ArgumentError, "Branch did not return a valid destination"
       end
       if destinations.any? { |d| d.is_a?(Send) && d.node == LangGraph::END }
-        raise InvalidUpdateError, "Cannot send a packet to the LangGraph::END node"
+        raise InvalidUpdateError, "Cannot send a packet to the END node"
       end
 
       entries = []
@@ -212,7 +212,7 @@ module LangGraph
       if start_key.is_a?(String) || start_key.is_a?(Symbol)
         start_sym = LangGraph.name_to_sym(start_key)
         end_sym = LangGraph.name_to_sym(end_key)
-        raise ArgumentError, "LangGraph::END cannot be a start node" if start_sym == LangGraph::END
+        raise ArgumentError, "END cannot be a start node" if start_sym == LangGraph::END
         raise ArgumentError, "START cannot be an end node" if end_sym == START
         raise ArgumentError, "Need to add_node `#{start_sym}` first" unless @nodes.key?(start_sym) || start_sym == START
         raise ArgumentError, "Need to add_node `#{end_sym}` first" unless @nodes.key?(end_sym) || end_sym == LangGraph::END
@@ -224,7 +224,7 @@ module LangGraph
       starts = Array(start_key).map { |s| LangGraph.name_to_sym(s) }
       end_sym = LangGraph.name_to_sym(end_key)
       starts.each do |start|
-        raise ArgumentError, "LangGraph::END cannot be a start node" if start == LangGraph::END
+        raise ArgumentError, "END cannot be a start node" if start == LangGraph::END
         raise ArgumentError, "Need to add_node `#{start}` first" unless @nodes.key?(start)
       end
       raise ArgumentError, "START cannot be an end node" if end_sym == START
@@ -629,14 +629,14 @@ module LangGraph
         if input.is_a?(Command)
           return [] if input.graph == Command::PARENT
 
-          return input.update_as_tuples
+          return root_command_tuples(input)
         elsif input.is_a?(Array) && !input.empty? && input.any? { |i| i.is_a?(Command) }
           updates = []
           input.each do |i|
             if i.is_a?(Command)
               next if i.graph == Command::PARENT
 
-              updates.concat(i.update_as_tuples)
+              updates.concat(root_command_tuples(i))
             else
               updates << [ROOT, i]
             end
@@ -690,6 +690,20 @@ module LangGraph
                   error_code: ErrorCode::INVALID_GRAPH_NODE_RETURN_VALUE
                 )
         end
+      end
+    end
+
+    def root_command_tuples(cmd)
+      update = cmd.update
+      return [] if update.nil?
+
+      if update.is_a?(Array) && !update.empty? &&
+         update.all? { |t| t.is_a?(Array) && t.size == 2 && t[0] == ROOT }
+        update
+      elsif update.respond_to?(:to_state_hash)
+        [[ROOT, update.to_state_hash]]
+      else
+        [[ROOT, update]]
       end
     end
 

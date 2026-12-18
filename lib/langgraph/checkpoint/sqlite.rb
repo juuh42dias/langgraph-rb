@@ -12,6 +12,11 @@ module LangGraph
     #   saver = LangGraph::Checkpoint::SqliteSaver.new("checkpoints.sqlite")
     #   graph = builder.compile(checkpointer: saver)
     class SqliteSaver < BaseCheckpointSaver
+      # Build a saver from a database path (or connection).
+      def self.from_conn_string(conn_string)
+        new(conn_string)
+      end
+
       def initialize(conn_or_path = ":memory:", serde: nil)
         super(serde: serde)
         require "sqlite3"

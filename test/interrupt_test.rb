@@ -292,6 +292,21 @@ class InterruptTest < Minitest::Test
     assert_equal ["ans-q2"], res2[:b]
   end
 
+  def test_command_goto_with_static_breakpoints
+    state = build_state(foo: { reducer: :+, default: -> { "" } })
+    builder = LangGraph::StateGraph.new(state)
+    builder.add_node(:node1) { |_s| { foo: "|node-1" } }
+    builder.add_node(:node2) { |_s| { foo: "|node-2" } }
+    builder.add_edge(LangGraph::START, :node1)
+    builder.add_edge(:node1, :node2)
+    graph = builder.compile(checkpointer: LangGraph::Checkpoint::InMemorySaver.new, interrupt_before: [:node1])
+    config = thread_config("cmd-static")
+    assert_equal({ foo: "abc" }, graph.invoke({ foo: "abc" }, config))
+    # node1 still runs from its pending branch; Command(goto) adds node2 as well,
+    # and node1's static edge schedules node2 once more.
+    assert_equal({ foo: "abc|node-1|node-2|node-2" }, graph.invoke(LangGraph::Command.new(goto: [:node2]), config))
+  end
+
   def test_stream_interrupt_values_mode
     saver = LangGraph::Checkpoint::InMemorySaver.new
     state = build_state(x: 0)

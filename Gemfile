@@ -8,4 +8,5 @@ group :development, :test do
   gem "minitest", ">= 5.0"
   gem "rake", ">= 13.0"
   gem "sqlite3", ">= 1.7"
+  gem "pg", ">= 1.5"
 end

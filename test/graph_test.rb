@@ -398,4 +398,53 @@ class GraphTest < Minitest::Test
     assert_includes mermaid, "node"
     assert_includes graph.get_graph.to_json, "nodes"
   end
+
+  def test_callable_object_and_method_nodes
+    incrementer_class = Class.new do
+      def call(state, runtime: nil)
+        { x: state[:x] + 1 }
+      end
+    end
+    helper = Module.new do
+      def self.mul(state, config: nil)
+        { x: state[:x] * 10 }
+      end
+    end
+    state = build_state(x: 0)
+    builder = LangGraph::StateGraph.new(state)
+    builder.add_node(:inc, incrementer_class.new)
+    builder.add_node(:mul, helper.method(:mul))
+    builder.add_edge(START, :inc)
+    builder.add_edge(:inc, :mul)
+    builder.add_edge(:mul, END_NODE)
+    graph = builder.compile
+    assert_equal({ x: 30 }, graph.invoke({ x: 2 }))
+  end
+
+  def test_conditional_edge_returning_multiple_destinations
+    state = build_state(x: 0, log: { reducer: :+, default: -> { [] } })
+    builder = LangGraph::StateGraph.new(state)
+    builder.add_node(:start) { |s| { x: s[:x] + 1 } }
+    builder.add_node(:p) { |_s| { log: ["p"] } }
+    builder.add_node(:q) { |_s| { log: ["q"] } }
+    builder.add_edge(START, :start)
+    builder.add_conditional_edges(:start, ->(_s) { %i[p q] })
+    builder.add_edge(:p, END_NODE)
+    builder.add_edge(:q, END_NODE)
+    graph = builder.compile
+    assert_equal({ x: 1, log: %w[p q] }, graph.invoke({}))
+  end
+
+  def test_node_returning_nil_emits_nil_update
+    state = build_state(x: 0)
+    builder = LangGraph::StateGraph.new(state)
+    builder.add_node(:set) { |s| { x: s[:x] + 1 } }
+    builder.add_node(:noop) { |_s| nil }
+    builder.add_edge(START, :set)
+    builder.add_edge(:set, :noop)
+    builder.add_edge(:noop, END_NODE)
+    graph = builder.compile
+    assert_equal({ x: 1 }, graph.invoke({ x: 0 }))
+    assert_equal [{ set: { x: 1 } }, { noop: nil }], graph.stream({ x: 0 }, stream_mode: "updates").to_a
+  end
 end

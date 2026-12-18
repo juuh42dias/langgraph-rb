@@ -120,6 +120,10 @@ module LangGraph
         }
       end
 
+      def list_threads
+        @mutex.synchronize { @storage.keys }
+      end
+
       def delete_thread(thread_id)
         @mutex.synchronize do
           @storage.delete(thread_id)

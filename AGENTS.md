@@ -1,90 +1,70 @@
 # AGENTS Instructions
 
-This repository is a monorepo. Each library lives in a subdirectory under `libs/`.
+This repository is the Ruby port of LangGraph: a single gem (`langgraph`) that
+lives at the repository root.
 
-When you modify code in any library, run the following commands in that library's directory before creating a pull request:
+Before creating a pull request, run from the repository root:
 
-- `make format` – run code formatters
-- `make lint` – run the linter
-- `make test` – execute the test suite
+- `make format` – run code formatters (currently a no-op check)
+- `make lint` – syntax-check every Ruby file
+- `make test` – run the full Minitest suite
 
-To run a particular test file or to pass additional pytest options you can specify the `TEST` variable:
+To run a single test file:
 
 ```txt
-TEST=path/to/test.py make test
+TEST=test/graph_test.rb make test
 ```
 
-Other pytest arguments can also be supplied inside the `TEST` variable.
+You can also run any test file directly with `ruby -Ilib:test test/<file>_test.rb`.
 
 ## Direction: LangGraph is a runtime
 
-LangGraph is consolidating as the low-level runtime for agents and workflows:
-graph execution, checkpointing, streaming, and interrupt/resume. Critical
-production systems and agent harnesses run on it, so correctness and stability
-come first. It is moving away from being a friendly SDK for building agents
-directly; agent development belongs one layer up, on a harness — Deep Agents
-(github.com/langchain-ai/deepagents, a separate repo) is the recommended one.
+LangGraph is a low-level runtime for agents and workflows: graph execution,
+checkpointing, streaming, and interrupt/resume. Correctness and stability come
+first. When porting behavior from the upstream Python implementation, prefer
+runtime correctness, reliability, simplicity and parity of semantics over
+adding new convenience APIs.
 
-Optimize contributions for runtime correctness, reliability, performance, and
-simplicity — not for the shortest agent example.
+- One way to do each thing. Avoid aliases, overloads, extra accepted types and
+  implicit defaults unless they exist in the upstream public API.
+- Behavior should stay faithful to the upstream Python semantics. If a feature
+  cannot be ported faithfully (e.g. async-only behavior, LangChain message
+  streaming), document the limitation in `README.md` instead of faking it.
+- Tests belong under `test/` (Minitest, `*_test.rb`). Every behavior change
+  needs a test.
+- Use `# frozen_string_literal: true`, 2-space indentation, keyword arguments,
+  and Symbol keys for internal hashes (state, config, channels, node names).
 
-- One way to do each thing. A change never adds a way; removals are always
-  deliberate (see below). The number of ways only goes down. No aliases,
-  overloads, extra accepted types, implicit defaults, or customization hooks
-  for convenience: ergonomics alone never justify new public surface.
-- The mandate applies to everything that implements runtime behavior, in
-  whichever repo it lives: the graph engine (`langgraph`, `langgraph-core`),
-  the checkpointers (`checkpoint*`), and the server (`langgraph-api`). The
-  client SDKs and CLI stay ergonomic but are thin, faithful clients, never a
-  second implementation of runtime behavior.
-- Agent-level packages (`prebuilt`, `langgraph-supervisor`, `langgraph-swarm`,
-  `langgraph-cua`) are maintenance-only: fix bugs, don't add agent features.
-  New examples and docs that build agents should use Deep Agents.
-- Remove deliberately, not opportunistically. Removing or changing public
-  behavior must be the stated purpose of the PR and go through the deprecation
-  process — replacement in place, removal version recorded, migration note.
-  Never drop a default or overload as a side effect of an unrelated change.
-- Behavior changes land in Python and JS together (the implementations live in
-  separate repos; note in the PR when the other one needs a matching change).
-- If a task asks for something this section rules out, say so and propose the
-  runtime-level or harness-level alternative instead of quietly implementing it.
+## Layout
+
+- `lib/langgraph.rb` – main entry point (requires the whole runtime).
+- `lib/langgraph/channels/` – channel implementations (LastValue, Topic,
+  BinaryOperatorAggregate, EphemeralValue, ...).
+- `lib/langgraph/graph/` – `StateGraph`, `CompiledStateGraph`, drawable `Graph`.
+- `lib/langgraph/pregel/` – Pregel runtime: task planning (`algo.rb`),
+  loop, runner, retries, streaming output, main `Pregel` class.
+- `lib/langgraph/checkpoint/` – checkpointer base, `InMemorySaver`,
+  `SqliteSaver`.
+- `lib/langgraph/store*.rb`, `lib/langgraph/cache.rb` – long-term memory stores
+  and node result cache.
+- `lib/langgraph/functional.rb` – functional API (`LangGraph.entrypoint`,
+  `LangGraph.task`).
+- `lib/langgraph/prebuilt/` – `create_react_agent`, `ToolNode`,
+  `tools_condition` (duck-typed models/messages, no LangChain dependency).
+- `lib/langgraph/sdk/` – Ruby client for the LangGraph Server REST API.
+- `test/` – Minitest suite. `examples/` – runnable Ruby examples.
 
 ## Libraries
 
-The repository contains several Python and JavaScript/TypeScript libraries.
-Below is a high-level overview:
+All components ship inside the single `langgraph` gem:
 
-- **checkpoint** – base interfaces for LangGraph checkpointers.
-- **checkpoint-postgres** – Postgres implementation of the checkpoint saver.
-- **checkpoint-sqlite** – SQLite implementation of the checkpoint saver.
-- **cli** – official command-line interface for LangGraph.
-- **langgraph** – core framework for building stateful, multi-actor agents.
-- **prebuilt** – high-level APIs for creating and running agents and tools.
-- **sdk-js** – JS/TS SDK for interacting with the LangGraph REST API.
-- **sdk-py** – Python SDK for the LangGraph Server API.
+- **langgraph** – core runtime (channels, graphs, Pregel, functional API).
+- **checkpoint** – checkpointer interface + `InMemorySaver`.
+- **checkpoint-sqlite** – `SqliteSaver` and `SqliteStore` (optional `sqlite3` gem).
+- **prebuilt** – high-level ReAct agent helpers.
+- **sdk** – REST/SSE client for LangGraph Server.
 
-### Dependency map
+Changes to the core runtime may impact all of the above.
 
-The diagram below lists downstream libraries for each production dependency as
-declared in that library's `pyproject.toml` (or `package.json`).
-
-```text
-checkpoint
-├── checkpoint-postgres
-├── checkpoint-sqlite
-├── prebuilt
-└── langgraph
-
-prebuilt
-└── langgraph
-
-sdk-py
-├── langgraph
-└── cli
-
-sdk-js (standalone)
-```
-
-Changes to a library may impact all of its dependents shown above.
-
-- Do NOT use Sphinx-style double backtick formatting (` ``code`` `). Use single backticks (`` `code` ``) for inline code references in docstrings and comments.
+- Do NOT use Sphinx-style double backtick formatting in docstrings and comments.
+  Use single backticks for inline code references.
