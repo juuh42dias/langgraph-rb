@@ -242,31 +242,39 @@ from an entrypoint to save a value distinct from the return value.
 ```ruby
 require "langgraph/prebuilt"
 
-weather = LangGraph::Prebuilt::Tool.new(
+Messages = LangGraph::Prebuilt::Messages
+
+weather = {
   name: "weather",
   description: "Get the weather for a city",
   func: ->(city:) { "#{city}: sunny, 25C" }
-)
+}
 
-model = lambda do |messages, runtime: nil|
-  last = messages.last
-  if last[:role] == :tool
-    LangGraph::Prebuilt::Messages.ai("It is #{last[:content]}")
+# A model is any callable receiving the messages array (an object with #invoke works too).
+model = lambda do |messages|
+  if Messages.role(messages.last) == :tool
+    Messages.ai("It is #{Messages.content(messages.last)}")
   else
-    LangGraph::Prebuilt::Messages.ai(nil, tool_calls: [
-      { id: "call_1", name: "weather", args: { city: "Curitiba" } }
-    ])
+    Messages.ai("", tool_calls: [{ id: "call_1", name: "weather", args: { city: "Curitiba" } }])
   end
 end
 
-agent = LangGraph::Prebuilt.create_react_agent(model, [weather])
-agent.invoke({ messages: [LangGraph::Prebuilt::Messages.human("Weather?")] })
+agent = LangGraph::Prebuilt.create_react_agent(model, [weather], prompt: "Be concise.")
+agent.invoke({ messages: [Messages.human("Weather in Curitiba?")] })
 ```
 
-`ToolNode`, `tools_condition`, `ValidationNode`, `MessagesState`, `add_messages` and
-duck-typed tools (callables, `{ name:, func: }` hashes, objects with `name`/`call`)
-are available. Models are plain callables (or objects responding to `invoke`) receiving
-the message array; no LangChain dependency is required. See `examples/react_agent.rb`.
+- Messages are plain Hashes with Symbol keys (`role:`, `content:`, `tool_calls:`,
+  `tool_call_id:`, `name:`); `Messages` provides `human`, `ai`, `system`, `tool`,
+  `role`, `content`, `tool_calls`, `last_message`.
+- Tools can be `{ name:, description:, func: }` hashes, callables with a `#name`
+  method, or objects responding to `name`/`call`. Tool arguments are passed as
+  keyword arguments when the callable declares them, otherwise as a single Hash.
+- `ToolNode.new(tools, handle_tool_errors: true)`, `LangGraph::Prebuilt.tools_condition`,
+  `ValidationNode`, `MessagesState` and `add_messages` are available.
+- `create_react_agent` supports static and dynamic models, `prompt:` (String, Hash or
+  callable), `pre_model_hook:`/`post_model_hook:`, `response_format:`, `state_schema:`,
+  `checkpointer:`, `store:`, `interrupt_before:`/`interrupt_after:`, `debug:` and `name:`.
+  No LangChain dependency is required. See `examples/react_agent.rb`.
 
 ### Ruby SDK (LangGraph Server)
 

@@ -81,6 +81,22 @@ Ported with equivalent semantics:
   `runs.create_batch` / `runs.cancel_many`, typed error subclasses, and the
   `auth` / `encryption` helper packages.
 
+## Prebuilt port notes
+
+- Without LangChain, messages are Symbol-keyed Hashes and models/tools follow a
+  duck-typed protocol (callables or objects with `#invoke`/`#call`).
+- `ToolNode` executes tool calls sequentially (it does not use `Send` per tool call);
+  `version:` is accepted for parity but uses the v1 behavior, and `wrap_tool_call` /
+  multi-`ToolMessage` returns are not implemented. Tool dependency injection is based
+  on declared keyword parameter names (`runtime:`, `config:`, `store:`, `state:`,
+  `writer:`, `previous:`).
+- `response_format:` accepts a callable parser/validator or a simple schema Hash; there
+  is no provider-native structured output integration. Hooks run inline in the agent
+  node. `state_schema:` must be a `LangGraph::State` subclass with a `messages` field
+  (or the custom `messages_key`), which is wrapped with `add_messages` when needed.
+- `langgraph/prebuilt/interrupt.py` contained only deprecated TypedDicts and was not
+  ported.
+
 ## Tests
 
 The Minitest suite (under `test/`) ports behaviours exercised by upstream tests:

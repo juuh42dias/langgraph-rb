@@ -12,6 +12,7 @@ class ExamplesTest < Minitest::Test
     functional_api.rb
     streaming.rb
     subgraph.rb
+    react_agent.rb
   ].freeze
 
   def test_examples_run_successfully
